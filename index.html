@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kalaya Smart POS 2026 - Real-time Status</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap" rel="stylesheet">
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+
+    <style>
+        :root { --primary: #27ae60; --dark: #2c3e50; --accent: #2980b9; --orange: #f39c12; --danger: #e74c3c; --gray: #95a5a6; }
+        body { font-family: 'Kanit', sans-serif; margin: 0; background: #f0f2f5; color: #333; }
+        
+        header { 
+            background-color: var(--dark); background-position: center; background-size: cover; background-repeat: no-repeat;
+            color: white; padding: 30px 20px; text-align: center; border-bottom: 5px solid var(--primary); text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+        
+        .logo-img { width: 85px; height: 85px; border-radius: 50%; object-fit: cover; background: white; margin-bottom: 10px; border: 3px solid white; box-shadow: 0 4px 10px rgba(0,0,0,0.2); }
+        .main-container { padding: 20px; max-width: 1200px; margin: auto; }
+        .section { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        
+        .status-badge { padding: 4px 10px; border-radius: 20px; font-size: 0.85rem; font-weight: bold; color: white; }
+        .status-ใหม่ { background: var(--danger); }
+        .status-กำลังทำ { background: var(--orange); }
+        .status-เสร็จสิ้น { background: var(--primary); }
+
+        .search-box input { padding: 12px; border: 2px solid #eee; border-radius: 25px; width: 100%; box-sizing: border-box; outline: none; margin-bottom: 15px; font-family: inherit; }
+        .nav-tabs { display: flex; overflow-x: auto; gap: 8px; padding: 10px 0; margin-bottom: 15px; border-bottom: 1px solid #eee; }
+        .nav-tabs button { padding: 8px 18px; border: none; border-radius: 20px; cursor: pointer; white-space: nowrap; background: #eee; font-family: inherit; font-weight: 400; transition: 0.3s; }
+        .nav-tabs button.active { background: var(--primary); color: white; font-weight: 600; box-shadow: 0 2px 8px rgba(39, 174, 96, 0.3); }
+        
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+        .card { background: #fff; border: 1px solid #eee; border-radius: 10px; padding: 10px; text-align: center; position: relative; transition: 0.3s; overflow: hidden; }
+        .card img { width: 100%; aspect-ratio: 1/1; border-radius: 8px; object-fit: cover; background: #f9f9f9; }
+        
+        .cart-floating-btn { position: fixed; bottom: 25px; right: 25px; width: 65px; height: 65px; background: var(--primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 15px rgba(0,0,0,0.3); cursor: pointer; z-index: 999; color: white; font-size: 1.5rem; }
+        .cart-count { position: absolute; top: -5px; right: -5px; background: var(--danger); color: white; border-radius: 50%; width: 25px; height: 25px; font-size: 0.8rem; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 2px solid white; }
+        .cart-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; }
+        .cart-sidebar { position: fixed; right: 0; top: 0; width: 340px; height: 100%; background: white; display: flex; flex-direction: column; animation: slideIn 0.3s; padding: 20px; box-sizing: border-box; }
+        @keyframes slideIn { from { right: -340px; } to { right: 0; } }
+        
+        #adminWrapper { display: none; margin-top: 30px; border-top: 5px solid var(--orange); padding-top: 20px; }
+        .btn { padding: 8px 12px; border: none; border-radius: 5px; cursor: pointer; color: white; font-weight: bold; font-family: inherit; transition: 0.2s; }
+        .btn-add { background: var(--primary); }
+        .btn-status { background: var(--accent); }
+        .btn-edit { background: #34495e; } 
+        .btn-del { background: var(--danger); }
+        input, select, textarea { padding: 10px; border: 1px solid #ccc; border-radius: 5px; width: 100%; margin-bottom: 10px; font-family: inherit; box-sizing: border-box; }
+        
+        .admin-cat-header { 
+            background: #fff; border: 1px solid #ddd; padding: 12px 15px; 
+            border-radius: 8px; margin-bottom: 5px; cursor: pointer;
+            display: flex; justify-content: space-between; align-items: center;
+            font-weight: 600; color: var(--dark);
+        }
+        .admin-cat-content { display: none; padding: 10px; background: #fdfdfd; border: 1px solid #eee; border-radius: 0 0 8px 8px; margin-bottom: 10px; }
+        .admin-item-row { display: flex; justify-content: space-between; align-items: center; padding: 10px; border-bottom: 1px solid #eee; background: #fff; border-radius: 5px; margin-bottom: 5px; }
+        .out-of-stock { filter: grayscale(1); opacity: 0.6; }
+
+        .cart-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #eee; font-size: 0.95rem; }
+        .cart-item-info { display: flex; flex-direction: column; }
+        .cart-item-price { color: var(--accent); font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<header id="mainHeader">
+    <img id="displayLogo" src="" class="logo-img" onerror="this.src='https://via.placeholder.com/85?text=Logo'">
+    <h1 id="displayName" style="margin: 5px 0;">กำลังโหลด...</h1>
+</header>
+
+<div class="main-container">
+    <div class="section">
+        <h3>🍱 เมนูอาหาร & สินค้า</h3>
+        <div class="search-box"><input type="text" id="searchInput" placeholder="🔍 ค้นหาชื่อสินค้า..." onkeyup="renderShop()"></div>
+        <div class="nav-tabs" id="shopTabs"></div>
+        <div class="grid" id="shopGrid"></div>
+    </div>
+
+    <div class="section">
+        <h3>🔍 ติดตามคิวของคุณ (Real-time)</h3>
+        <div id="myOrdersList" style="display: grid; gap: 10px;">กำลังโหลดคิว...</div>
+    </div>
+
+    <div id="adminWrapper">
+        <div class="section" style="border-left: 10px solid var(--danger);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                <h2 style="margin:0;">🔔 รายการออเดอร์ลูกค้า</h2>
+                <button class="btn btn-del" onclick="location.reload()">ล็อกเอาท์</button>
+            </div>
+            <div id="orderDisplay"></div>
+        </div>
+
+        <div class="section" style="border: 2px solid var(--orange);">
+            <h2 style="color:var(--orange)">⚙️ ระบบจัดการร้านค้า</h2>
+            
+            <div style="background:#eaf2f8; padding:15px; border-radius:8px; margin-bottom:20px;">
+                <h4>🏠 ตั้งค่าร้าน</h4>
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                    <input type="text" id="setStoreName" placeholder="ชื่อร้าน">
+                    <input type="text" id="setStoreLogo" placeholder="URL โลโก้ (Direct Link)">
+                    <input type="text" id="setStoreBgImg" placeholder="URL พื้นหลัง Header (Direct Link)">
+                    <div style="display:flex; align-items:center; gap:5px; background:white; padding:5px; border-radius:5px;"><small>สีพื้นโลโก้:</small><input type="color" id="setStoreLogoBg"></div>
+                </div>
+                <button class="btn btn-status" style="width:100%; margin-top:10px;" onclick="updateStore()">บันทึกข้อมูลร้าน</button>
+            </div>
+
+            <div style="background:#fef5e7; padding:15px; border-radius:8px; margin-bottom:20px;">
+                <h4>📁 จัดการหมวดหมู่</h4>
+                <div style="display:flex; gap:10px;">
+                    <input type="text" id="newCatName" placeholder="ชื่อหมวดหมู่ใหม่">
+                    <button class="btn btn-add" onclick="addCategory()">+ เพิ่ม</button>
+                </div>
+                <div id="adminCatList" style="margin-top:10px; display:flex; flex-wrap:wrap; gap:5px;"></div>
+            </div>
+
+            <h3>🍱 เพิ่มสินค้าใหม่</h3>
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; background:#f9f9f9; padding:15px; border-radius:8px; margin-bottom:25px;">
+                <input type="text" id="pName" placeholder="ชื่อสินค้า">
+                <input type="number" id="pPrice" placeholder="ราคา">
+                <select id="pCatSelect"></select> 
+                <input type="text" id="pImg" placeholder="วางลิงก์รูป (Direct Link จาก Postimg)">
+                <button class="btn btn-add" style="grid-column: span 2" onclick="saveProduct()">+ ยืนยันเพิ่มสินค้า</button>
+            </div>
+
+            <hr>
+            <h3>📦 รายการสินค้า (แยกตามหมวดหมู่)</h3>
+            <div id="adminProductList"></div>
+        </div>
+    </div>
+</div>
+
+<div class="cart-floating-btn" onclick="toggleCart()">🛒 <div id="cartBadge" class="cart-count">0</div></div>
+<div class="cart-overlay" id="cartOverlay" onclick="if(event.target === this) toggleCart()">
+    <div class="cart-sidebar">
+        <h3>🛒 ตะกร้าสินค้า</h3>
+        <div id="cartList" style="flex-grow:1; overflow-y:auto;"></div>
+        <div style="padding-top:15px;">
+            <p>ยอดรวม: <strong id="totalPrice">0</strong>.-</p>
+            <input type="text" id="customerName" placeholder="ชื่อของคุณ">
+            <input type="text" id="customerAddress" placeholder="ที่อยู่ หรือ เบอร์โทรศัพท์">
+            <textarea id="orderNote" placeholder="หมายเหตุถึงร้าน (ถ้ามี)"></textarea>
+            <button class="btn btn-add" style="width:100%; padding:15px;" onclick="placeOrder()">ยืนยันสั่งซื้อ</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyBuM9S19hFf_uFEDld3v1QYE1m4WlRxENE",
+      authDomain: "kalaya285-8624a.firebaseapp.com",
+      databaseURL: "https://kalaya285-8624a-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "kalaya285-8624a",
+      storageBucket: "kalaya285-8624a.firebasestorage.app",
+      messagingSenderId: "847479242964",
+      appId: "1:847479242964:web:d21b54bece43adbbbebb41"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let products = [], orders = [], categories = [], cart = [], myOrderIds = JSON.parse(localStorage.getItem('myOrders') || '[]');
+    let curShopCat = "ทั้งหมด";
+    const DEFAULT_IMG = 'https://via.placeholder.com/150?text=No+Image';
+
+    function init() {
+        db.ref('store_cfg').on('value', snap => {
+            const s = snap.val() || {};
+            document.getElementById('displayName').innerText = s.name || "ร้านค้ากัลยา";
+            const logo = document.getElementById('displayLogo');
+            logo.src = s.logo || "https://via.placeholder.com/85";
+            logo.style.backgroundColor = s.logoBg || "#fff";
+            const header = document.getElementById('mainHeader');
+            if(s.bgImg) header.style.backgroundImage = `linear-gradient(rgba(0,0,0,0.4), rgba(0,0,0,0.4)), url('${s.bgImg}')`;
+        });
+
+        db.ref('categories').on('value', snap => {
+            categories = []; snap.forEach(c => { categories.push({id: c.key, name: c.val().name}); });
+            renderTabs(); renderAdminCats(); renderCatSelect();
+            renderAdminProducts();
+        });
+
+        db.ref('products').on('value', snap => {
+            products = []; snap.forEach(p => { products.push({id: p.key, ...p.val()}); });
+            renderShop(); renderAdminProducts();
+        });
+
+        db.ref('orders').on('value', snap => {
+            orders = []; snap.forEach(o => { orders.push({id: o.key, ...o.val()}); });
+            renderOrderDisplay(); renderMyTracking();
+        });
+    }
+
+    function renderTabs() {
+        const tabContainer = document.getElementById('shopTabs');
+        let html = `<button class="${curShopCat === 'ทั้งหมด' ? 'active' : ''}" onclick="changeTab('ทั้งหมด')">ทั้งหมด</button>`;
+        categories.forEach(c => { 
+            html += `<button class="${curShopCat === c.name ? 'active' : ''}" onclick="changeTab('${c.name}')">${c.name}</button>`; 
+        });
+        html += `<button style="margin-left:auto" onclick="checkAdmin()">⚙️</button>`;
+        tabContainer.innerHTML = html;
+    }
+
+    function changeTab(catName) {
+        curShopCat = catName;
+        renderTabs();
+        renderShop();
+    }
+
+    function editProduct(id, currentName, currentPrice, currentImg) {
+        const newName = prompt("แก้ไขชื่อสินค้า:", currentName);
+        if (newName === null) return; 
+        const newPrice = prompt("แก้ไขราคา:", currentPrice);
+        if (newPrice === null) return;
+        const newImg = prompt("แก้ไข URL รูปสินค้า (Direct Link):", currentImg || "");
+        if (newImg === null) return;
+
+        if (newName.trim() !== "" && !isNaN(newPrice)) {
+            db.ref('products/' + id).update({
+                name: newName.trim(),
+                price: Number(newPrice),
+                img: newImg.trim()
+            });
+        }
+    }
+
+    function renderAdminProducts() {
+        const container = document.getElementById('adminProductList');
+        let html = "";
+        const cats = [...categories, {id: 'none', name: 'ไม่มีหมวดหมู่'}];
+
+        cats.forEach(cat => {
+            const catProducts = products.filter(p => (p.cat === cat.name) || (cat.id === 'none' && !p.cat));
+            if (catProducts.length > 0 || cat.id !== 'none') {
+                html += `
+                <div class="admin-accordion">
+                    <div class="admin-cat-header" onclick="toggleAdminCat('${cat.id}')">
+                        <span>📂 ${cat.name} (${catProducts.length})</span>
+                        <span>▼</span>
+                    </div>
+                    <div class="admin-cat-content" id="cat-content-${cat.id}">
+                        ${catProducts.map(p => `
+                            <div class="admin-item-row" style="opacity: ${p.instock === false ? '0.6' : '1'}">
+                                <div style="display:flex; align-items:center; gap:10px; flex:1;">
+                                    <img src="${p.img || 'https://via.placeholder.com/45?text=X'}" 
+                                         onerror="this.src='https://via.placeholder.com/45?text=Error'" 
+                                         style="width:45px; height:45px; border-radius:5px; object-fit:cover; border:1px solid #ddd;">
+                                    <span style="font-size:14px;"><b>${p.name}</b><br><small>${p.price}.-</small></span>
+                                </div>
+                                <div style="display:flex; gap:4px;">
+                                    <button class="btn" style="background: ${p.instock === false ? '#95a5a6' : '#27ae60'}; font-size:11px; padding:5px;" 
+                                        onclick="toggleStock('${p.id}', ${p.instock !== false})">
+                                        ${p.instock === false ? '🔴 ปิด' : '🟢 ขาย'}
+                                    </button>
+                                    <button class="btn btn-edit" style="font-size:11px; padding:5px;" onclick="editProduct('${p.id}', '${p.name}', ${p.price}, '${p.img || ''}')">📝</button>
+                                    <button class="btn btn-del" style="font-size:11px; padding:5px;" onclick="if(confirm('ลบ?')) db.ref('products/${p.id}').remove()">✕</button>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>`;
+            }
+        });
+        container.innerHTML = html;
+    }
+
+    function toggleStock(id, currentStatus) {
+        db.ref('products/' + id).update({ instock: !currentStatus });
+    }
+
+    function saveProduct() {
+        const name = document.getElementById('pName').value;
+        const price = document.getElementById('pPrice').value;
+        const cat = document.getElementById('pCatSelect').value;
+        const img = document.getElementById('pImg').value;
+        if(name && price) {
+            db.ref('products').push({ name, price, cat, img, instock: true });
+            document.getElementById('pName').value = '';
+            document.getElementById('pPrice').value = '';
+            document.getElementById('pImg').value = '';
+        }
+    }
+
+    function renderShop() {
+        const search = document.getElementById('searchInput').value.toLowerCase();
+        const filtered = products.filter(p => {
+            const matchCat = (curShopCat === "ทั้งหมด" || p.cat === curShopCat);
+            const matchSearch = p.name.toLowerCase().includes(search);
+            return matchCat && matchSearch;
+        });
+
+        document.getElementById('shopGrid').innerHTML = filtered.map(p => {
+            const isOut = p.instock === false;
+            const imgUrl = p.img && p.img.trim() !== "" ? p.img : DEFAULT_IMG;
+            return `
+            <div class="card ${isOut ? 'out-of-stock' : ''}">
+                <img src="${imgUrl}" onerror="this.src='${DEFAULT_IMG}'" alt="${p.name}">
+                <div style="padding: 5px 0;">
+                    <strong style="display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.name}</strong>
+                    <span style="color:var(--accent); font-weight:bold;">${p.price}.-</span>
+                </div>
+                ${isOut 
+                    ? `<button class="btn" style="width:100%; margin-top:5px; background:#ccc; cursor:not-allowed;" disabled>หมด</button>`
+                    : `<button class="btn btn-add" style="width:100%; margin-top:5px;" onclick="addToCart('${p.id}')">+ เลือก</button>`
+                }
+            </div>`;
+        }).join('');
+    }
+
+    function addToCart(id) { cart.push(products.find(p=>p.id===id)); updateCart(); }
+    
+    function updateCart() {
+        const cartList = document.getElementById('cartList');
+        cartList.innerHTML = cart.map((item, i) => `
+            <div class="cart-item">
+                <div class="cart-item-info">
+                    <span>${item.name}</span>
+                    <small class="cart-item-price">${item.price}.-</small>
+                </div>
+                <span style="color:red; cursor:pointer; font-size:1.2rem; padding:5px;" onclick="cart.splice(${i},1);updateCart()">✕</span>
+            </div>
+        `).join('');
+        
+        document.getElementById('totalPrice').innerText = cart.reduce((s,i)=>s+Number(i.price),0);
+        document.getElementById('cartBadge').innerText = cart.length;
+    }
+
+    function placeOrder() {
+        const name = document.getElementById('customerName').value;
+        if(!name || cart.length === 0) return alert("กรุณาใส่ชื่อ");
+        const newOrder = {
+            queueNo: (orders.length + 1).toString().padStart(3, '0'),
+            customer: name,
+            address: document.getElementById('customerAddress').value,
+            items: cart.map(i => i.name).join(', '),
+            total: cart.reduce((s,i) => s + Number(i.price), 0),
+            status: 'ใหม่',
+            time: new Date().toLocaleTimeString('th-TH'),
+            note: document.getElementById('orderNote').value
+        };
+        const ref = db.ref('orders').push(newOrder);
+        myOrderIds.push(ref.key);
+        localStorage.setItem('myOrders', JSON.stringify(myOrderIds));
+        cart = []; updateCart(); toggleCart();
+        alert("สั่งเรียบร้อย!");
+    }
+
+    function addCategory() {
+        const name = document.getElementById('newCatName').value.trim();
+        if(name) db.ref('categories').push({ name });
+        document.getElementById('newCatName').value = '';
+    }
+    function deleteCategory(id) { if(confirm('ลบหมวดหมู่?')) db.ref('categories/' + id).remove(); }
+    function renderAdminCats() {
+        document.getElementById('adminCatList').innerHTML = categories.map(c => `<span class="status-badge" style="background:var(--accent); display:inline-flex; align-items:center; gap:5px; margin-bottom:5px;">${c.name} <span style="cursor:pointer" onclick="deleteCategory('${c.id}')">✕</span></span>`).join('');
+    }
+    function renderCatSelect() { document.getElementById('pCatSelect').innerHTML = categories.map(c => `<option value="${c.name}">${c.name}</option>`).join(''); }
+    function toggleAdminCat(id) {
+        const content = document.getElementById('cat-content-' + id);
+        if (content) content.style.display = (content.style.display === "block" ? "none" : "block");
+    }
+    function renderMyTracking() {
+        const my = orders.filter(o => myOrderIds.includes(o.id));
+        const container = document.getElementById('myOrdersList');
+        if(my.length === 0) { container.innerHTML = "ยังไม่มีประวัติ"; return; }
+        container.innerHTML = my.reverse().map(o => `
+            <div style="background:white; padding:15px; border-radius:10px; border-left:10px solid ${o.status==='ใหม่'?'#e74c3c':o.status==='กำลังทำ'?'#f39c12':'#27ae60'}">
+                <div style="display:flex; justify-content:space-between; align-items:center;"><strong>คิว #${o.queueNo}</strong><span class="status-badge status-${o.status}">${o.status}</span></div>
+                <div style="font-size:0.9rem; margin-top:5px;">รายการ: ${o.items}</div>
+            </div>
+        `).join('');
+    }
+    function updateStatus(id, newStatus) { db.ref('orders/' + id).update({ status: newStatus }); }
+    function renderOrderDisplay() {
+        const container = document.getElementById('orderDisplay');
+        container.innerHTML = [...orders].reverse().map(o => `
+            <div style="background:#f9f9f9; padding:15px; border-radius:8px; margin-bottom:10px; border:1px solid #ddd;">
+                <div style="display:flex; justify-content:space-between;"><strong>คิว #${o.queueNo} - คุณ ${o.customer}</strong><span class="status-badge status-${o.status}">${o.status}</span></div>
+                <p style="margin:5px 0;">รายการ: ${o.items}</p>
+                <div style="margin-top:10px; display:flex; gap:5px;">
+                    <button class="btn btn-status" onclick="updateStatus('${o.id}', 'กำลังทำ')">⌛ รับ</button>
+                    <button class="btn btn-add" onclick="updateStatus('${o.id}', 'เสร็จสิ้น')">✅ เสร็จ</button>
+                    <button class="btn btn-del" onclick="if(confirm('ลบ?')) db.ref('orders/${o.id}').remove()">✕</button>
+                </div>
+            </div>
+        `).join('');
+    }
+    function updateStore() {
+        db.ref('store_cfg').update({
+            name: document.getElementById('setStoreName').value,
+            logo: document.getElementById('setStoreLogo').value,
+            bgImg: document.getElementById('setStoreBgImg').value,
+            logoBg: document.getElementById('setStoreLogoBg').value
+        });
+        alert("บันทึกสำเร็จ");
+    }
+    function checkAdmin() { if(prompt("รหัส:")==="226226") document.getElementById('adminWrapper').style.display='block'; }
+    function toggleCart() { const o = document.getElementById('cartOverlay'); o.style.display = (o.style.display==='block'?'none':'block'); }
+
+    init();
+</script>
+</body>
+</html>
